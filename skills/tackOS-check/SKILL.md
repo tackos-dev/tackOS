@@ -49,7 +49,7 @@ With `--sources`, only the unmanaged-name check runs, as `Collisions`: sync must
 A gap that a sync run would close (a missing or stale managed link, a written file out of date with the layers, a managed set not yet applied) after the layers changed shape is **stale**: report it as one warning, `Wiring: stale, run /tackOS-sync`, not as failures. Any other gap fails.
 
 - Every symlink the target state names exists, and each one resolves.
-- Every file a wired agent's Wiring section says sync writes whole holds what sync would write now; a different file at that path, without tackOS's first line, fails as unmanaged. Such a file for an agent no longer wired is gone.
+- Every file a wired agent's Wiring section says sync writes whole holds what sync would write now; a different file at that path, without tackOS's first line, fails as unmanaged. A file under `~/.tackOS/applied/`, such as a Command's copy for Codex, is sync's own and needs no first line. Such a file for an agent no longer wired is gone.
 - No managed symlink (one pointing into `~/.tackOS/`) remains that the target state does not name.
 - No unmanaged entry in a wired agent's skills folder shares a name with a Loadout skill.
 - Each wired agent's Prerequisites hold (as sync step 1 checks them).

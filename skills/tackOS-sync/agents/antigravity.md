@@ -11,6 +11,7 @@ Antigravity loads these beside tackOS's files, so each must be absent or empty: 
 - Rules: Antigravity reads `~/.gemini/config/AGENTS.md`, and sync writes it whole, as for [Codex](codex.md#wiring): the same first line, the same `<!-- tackOS: from … -->` line before each layer's text, the same collision and removal. The recap rewrites it after the pulls.
 - Skills: `~/.gemini/config/skills/<name>` → the skill's folder, for every skill found in every layer.
 - Slash: Antigravity makes each skill a `/<name>` command. It needs nothing more.
+- Commands: Antigravity has no switch that keeps a skill from the model, so it can load a Command on its own. Its description is the only guard.
 
 ## Config
 

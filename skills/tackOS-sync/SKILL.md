@@ -179,6 +179,7 @@ Find skills with `**/skills/*/SKILL.md` and `**/external/*/.agents/skills/*/SKIL
 Wire only the agents in the Loadout's `agents` (`claude` and `opencode` when a root names none, so that a newly supported agent is opt-in). An agent dropped from the list loses its managed symlinks and managed config entries on the next run.
 
 - Each wired agent gets every layer's rules, every skill found in every layer, and a way to run each user-invoked skill by name, as its file's Wiring section says.
+- A **Command** is a skill whose frontmatter sets `disable-model-invocation: true`: only the owner runs it, by name. Each agent keeps a Command from the model, as its file's Commands line says. A skill that the owner and the agent both run sets `user-invocable: true` instead.
 - Remove managed symlinks that are no longer in the target; leave every other entry alone.
 
 ### Config

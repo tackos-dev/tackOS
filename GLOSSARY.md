@@ -52,6 +52,10 @@ _Avoid_: External Set, bundle, pack, vendor dir
 A skill authored and iterated on by the owner as part of daily use.
 _Avoid_: custom skill, local skill
 
+**Command**:
+A skill that only the owner runs, by name: its frontmatter sets `disable-model-invocation: true`, and sync keeps it from the model in every agent that has a switch for it. It is a skill, not a separate kind of file.
+_Avoid_: slash command, custom prompt, workflow
+
 ### Projects
 
 **Project**:

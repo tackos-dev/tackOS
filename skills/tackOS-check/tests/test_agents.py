@@ -35,6 +35,10 @@ class Driver(ABC):
         """The names the agent offers after /."""
 
     @abstractmethod
+    def model_loads(self, machine: Machine) -> set[str]:
+        """The skills the agent may load on its own, without the owner running them by name."""
+
+    @abstractmethod
     def server(self, machine: Machine, name: str) -> Server | None:
         """An MCP server the agent starts, in mcp.json's agent-neutral form."""
 
@@ -83,6 +87,15 @@ def read(machine: Machine, relative: str) -> Any:
     return json.loads(path.read_text()) if path.is_file() else {}
 
 
+def owner_only(folder: Path) -> bool:
+    """Claude Code and opencode keep a skill whose frontmatter sets disable-model-invocation out of the model's reach."""
+    return re.search(r"^disable-model-invocation:\s*true\s*$", (folder / "SKILL.md").read_text(), re.MULTILINE) is not None
+
+
+def frontmatter_loads(folder: Path) -> set[str]:
+    return {entry.name for entry in folder.iterdir() if (entry / "SKILL.md").is_file() and not owner_only(entry)} if folder.is_dir() else set()
+
+
 class Claude(Driver):
     name = "claude"
     branch = "  main"
@@ -96,6 +109,9 @@ class Claude(Driver):
 
     def slash(self, machine: Machine) -> set[str]:
         return set(self.skill_links(machine))
+
+    def model_loads(self, machine: Machine) -> set[str]:
+        return frontmatter_loads(machine.home / self.skills)
 
     def server(self, machine: Machine, name: str) -> Server | None:
         entry = read(machine, ".claude.json").get("mcpServers", {}).get(name)
@@ -159,6 +175,9 @@ class Opencode(Driver):
 
     def slash(self, machine: Machine) -> set[str]:
         return set(read(machine, self.config).get("commands", {}))
+
+    def model_loads(self, machine: Machine) -> set[str]:
+        return frontmatter_loads(machine.home / self.skills)
 
     def server(self, machine: Machine, name: str) -> Server | None:
         entry = read(machine, self.config).get("mcp", {}).get("servers", {}).get(name)
@@ -245,6 +264,13 @@ class Codex(Driver):
     def slash(self, machine: Machine) -> set[str]:
         return set(self.skill_links(machine))
 
+    def model_loads(self, machine: Machine) -> set[str]:
+        """Codex reads a real SKILL.md only, and keeps a skill out of the model's reach when its agents/openai.yaml says so."""
+        folder = machine.home / self.skills
+        policy = re.compile(r"^\s*allow_implicit_invocation:\s*false\s*$", re.MULTILINE)
+        hidden = lambda entry: (entry / "agents" / "openai.yaml").is_file() and policy.search((entry / "agents" / "openai.yaml").read_text())
+        return {entry.name for entry in folder.iterdir() if not (entry / "SKILL.md").is_symlink() and not hidden(entry)} if folder.is_dir() else set()
+
     def server(self, machine: Machine, name: str) -> Server | None:
         entry = self.toml(machine).get("mcp_servers", {}).get(name)
         if entry is None:
@@ -328,6 +354,11 @@ class Antigravity(Driver):
 
     def slash(self, machine: Machine) -> set[str]:
         return set(self.skill_links(machine))
+
+    def model_loads(self, machine: Machine) -> set[str]:
+        """Antigravity has no switch: the model may load every skill."""
+        folder = machine.home / self.skills
+        return {entry.name for entry in folder.iterdir()} if folder.is_dir() else set()
 
     def server(self, machine: Machine, name: str) -> Server | None:
         entry = read(machine, ".gemini/config/mcp_config.json").get("mcpServers", {}).get(name)
@@ -424,12 +455,14 @@ def test_every_skill_in_every_layer_reaches_the_agent(wired: Machine, agent: Dri
 
     assert wired.run("--apply")[0] == 0
 
-    assert agent.skill_links(wired) == {
+    sources = {
         "alpha": tackos / "skills" / "alpha",
         "recap": tackos / "skills" / "recap",
         "ext": work / "external" / "acme" / ".agents" / "skills" / "ext",
         "beta": work / "skills" / "beta",
     }
+    text = lambda folder: (folder / "SKILL.md").read_text()
+    assert {name: text(folder) for name, folder in agent.skill_links(wired).items()} == {name: text(folder) for name, folder in sources.items()}
 
 
 def test_every_layers_rules_reach_the_agent_and_leave_with_the_file(wired: Machine, agent: Driver) -> None:
@@ -449,6 +482,18 @@ def test_a_user_invoked_skill_runs_with_a_slash(wired: Machine, agent: Driver) -
     assert wired.run("--apply")[0] == 0
 
     assert {"check", "go", "recap"} <= agent.slash(wired)
+
+
+def test_an_owner_only_skill_runs_with_a_slash_but_the_agent_never_loads_it(wired: Machine, agent: Driver, request: pytest.FixtureRequest) -> None:
+    if agent.name == "antigravity":
+        request.applymarker(pytest.mark.xfail(strict=True, reason="Antigravity has no switch that keeps a skill from the model"))
+    wired.write(".tackOS/layers/tackOS/skills/go/SKILL.md", skill("go", "disable-model-invocation: true\n"))
+    wired.write(".tackOS/layers/tackOS/skills/both/SKILL.md", skill("both", "user-invocable: true\n"))
+
+    assert wired.run("--apply")[0] == 0
+
+    assert {"go", "both"} <= agent.slash(wired)
+    assert (agent.model_loads(wired) & {"go", "recap", "both", "alpha"}) == {"both", "alpha"}
 
 
 LOCAL = {"command": "npx", "args": ["@acme/mcp"], "env": {"MODE": "ro"}}
@@ -598,6 +643,27 @@ def test_files_mode_refreshes_codexs_rules_and_nothing_else(codex: Machine) -> N
 
     assert "A new rule." in (codex.home / ".codex" / "AGENTS.md").read_text()
     assert Codex().setting(codex, "model") is None
+
+
+def test_a_layer_edit_makes_a_codex_commands_copy_stale_until_files_mode_refreshes_it(codex: Machine) -> None:
+    recap = codex.life / "layers" / "tackOS" / "skills" / "recap" / "SKILL.md"
+    recap.write_text(recap.read_text() + "\nA new step.\n")
+
+    assert "warn  Wiring: stale, run /tackOS-sync (1 gap: ~/.tackOS/applied/codex-skills/recap/SKILL.md is out of date with the layers)" in codex.run()[1]
+    assert codex.run("--files") == (0, ["file  rewrite ~/.tackOS/applied/codex-skills/recap/SKILL.md", "Applied: 1 change"])
+    assert (codex.home / ".codex" / "skills" / "recap" / "SKILL.md").read_text() == recap.read_text()
+
+
+def test_a_skill_that_stops_being_a_command_is_linked_to_its_layer_again_and_its_copy_goes(codex: Machine) -> None:
+    recap = codex.life / "layers" / "tackOS" / "skills" / "recap"
+    codex.write(".tackOS/layers/tackOS/skills/recap/SKILL.md", skill("recap"))
+
+    assert codex.run("--apply")[0] == 0
+
+    assert Codex().skill_links(codex)["recap"] == recap
+    assert "recap" in Codex().model_loads(codex)
+    assert not (codex.life / "applied" / "codex-skills").exists()
+    assert codex.run("--plan") == (0, ["Plan: nothing to do"])
 
 
 # Antigravity reads every global rules file in ~/.gemini, and its own skills folder there, so anything else in them is a rival source.

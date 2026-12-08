@@ -128,6 +128,11 @@ class Skill:
     def user_invoked(self) -> bool:
         return any(str(self.meta.get(key, "")).lower() == "true" for key in ("disable-model-invocation", "user-invocable"))
 
+    @property
+    def owner_only(self) -> bool:
+        """A Command: only the owner runs it, by name, and the agent never loads it on its own."""
+        return str(self.meta.get("disable-model-invocation", "")).lower() == "true"
+
 
 @dataclass(frozen=True)
 class ExternalSkillset:
@@ -1087,7 +1092,7 @@ def link_changes(targets: dict[Path, Path]) -> list[Change]:
 def file_changes(wanted: dict[Path, str | None]) -> list[Change]:
     """Files sync writes whole, such as a rules file for an agent that reads only one. None means the file should go."""
     def ours(path: Path) -> bool:
-        return path.is_file() and path.read_text(encoding="utf-8", errors="replace").startswith(GENERATED)
+        return path.is_file() and (path.is_relative_to(CODEX_COPIES) or path.read_text(encoding="utf-8", errors="replace").startswith(GENERATED))
 
     def write(path: Path, text: str) -> Callable[[], None]:
         def act() -> None:
@@ -1095,10 +1100,20 @@ def file_changes(wanted: dict[Path, str | None]) -> list[Change]:
             path.write_text(text, encoding="utf-8")
         return act
 
+    def remove(path: Path) -> Callable[[], None]:
+        """Also removes each folder of sync's own copies that the file leaves empty."""
+        def act() -> None:
+            path.unlink()
+            for parent in (parent for parent in path.parents if parent.is_relative_to(CODEX_COPIES)):
+                if any(parent.iterdir()):
+                    return
+                parent.rmdir()
+        return act
+
     def change(path: Path, text: str | None) -> Change | None:
         shown = tilde(path)
         if text is None:
-            return Change(f"file  remove {shown}", (5, shown), path.unlink, stale(f"{shown} is no longer in the Loadout")) if ours(path) else None
+            return Change(f"file  remove {shown}", (5, shown), remove(path), stale(f"{shown} is no longer in the Loadout")) if ours(path) else None
         if not path.exists():
             return Change(f"file  write {shown}", (5, shown), write(path, text), stale(f"missing {shown}"))
         if not ours(path):
@@ -1309,8 +1324,35 @@ CODEX_SKILLS = CODEX / "skills"
 GENERATED = "<!-- Written by tackOS sync from your layers' AGENTS.md files. Edit the layers, not this file. -->"
 
 
+# Codex keeps a skill from the model only through a file in the skill's folder, and reads no SKILL.md that is a link,
+# so sync gives each Command a copy of its own there.
+CODEX_COPIES = LIFE / "applied" / "codex-skills"
+CODEX_POLICY = "policy:\n  allow_implicit_invocation: false\n"
+
+
 def codex_links(wiring: Wiring) -> dict[Path, Path]:
-    return {CODEX_SKILLS / skill.name: skill.path for skill in wiring.skills}
+    return {CODEX_SKILLS / skill.name: CODEX_COPIES / skill.name if skill.owner_only else skill.path for skill in wiring.skills}
+
+
+def visible_files(folder: Path) -> list[Path]:
+    """Each file under the folder, as a path relative to it, leaving out hidden files and folders."""
+    paths = (path.relative_to(folder) for path in sorted(folder.rglob("*")) if path.is_file())
+    return [path for path in paths if not any(part.startswith(".") for part in path.parts)]
+
+
+def codex_copies(wiring: Wiring) -> dict[Path, str | None]:
+    """Each Command's files, with Codex's policy file, and nothing for a copied file that no Command holds any more."""
+    def files(skill: Skill) -> dict[Path, str]:
+        copy = CODEX_COPIES / skill.name
+        return {**{copy / path: (skill.path / path).read_text(encoding="utf-8") for path in visible_files(skill.path)},
+                copy / "agents" / "openai.yaml": CODEX_POLICY}
+    wanted = {path: text for skill in wiring.skills if skill.owner_only for path, text in files(skill).items()}
+    held = {path: None for path in CODEX_COPIES.rglob("*") if path.is_file()} if CODEX_COPIES.is_dir() else {}
+    return {**held, **wanted}
+
+
+def codex_files(wiring: Wiring) -> dict[Path, str | None]:
+    return {**rules_file(CODEX / "AGENTS.md")(wiring), **codex_copies(wiring)}
 
 
 def rules_file(path: Path) -> Callable[[Wiring], dict[Path, str | None]]:
@@ -1577,7 +1619,7 @@ AGENTS: tuple[Agent, ...] = (
           fragment=OPENCODE_FRAGMENT, old_fragment=OPENCODE_OLD_FRAGMENT, configs=opencode_configs, prerequisites=opencode_prerequisites,
           sessions=opencode_sessions),
     Agent("codex", skills=CODEX_SKILLS, link_folders=(CODEX_SKILLS,), links=codex_links, fragment=CODEX_FRAGMENT, old_fragment=None,
-          configs=codex_configs, sessions=codex_sessions, prerequisites=codex_prerequisites, files=rules_file(CODEX / "AGENTS.md")),
+          configs=codex_configs, sessions=codex_sessions, prerequisites=codex_prerequisites, files=codex_files),
     Agent("antigravity", skills=ANTIGRAVITY_SKILLS, link_folders=(ANTIGRAVITY_SKILLS,), links=antigravity_links, fragment=ANTIGRAVITY_FRAGMENT,
           old_fragment=None, configs=antigravity_configs, sessions=antigravity_sessions, prerequisites=antigravity_prerequisites,
           files=rules_file(GEMINI / "config" / "AGENTS.md"), more_fragments=(ANTIGRAVITY_HOOKS,)),
