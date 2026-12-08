@@ -178,8 +178,8 @@ Find skills with `**/skills/*/SKILL.md` and `**/external/*/.agents/skills/*/SKIL
 
 Wire only the agents in the Loadout's `agents` (`claude` and `opencode` when a root names none, so that a newly supported agent is opt-in). An agent dropped from the list loses its managed symlinks and managed config entries on the next run.
 
-- Each wired agent gets every layer's rules, every skill found in every layer, and a way to run each user-invoked skill by name, as its file's Wiring section says.
-- A **Command** is a skill whose frontmatter sets `disable-model-invocation: true`: only the owner runs it, by name. Each agent keeps a Command from the model, as its file's Commands line says. A skill that the owner and the agent both run sets `user-invocable: true` instead.
+- Each wired agent gets every layer's rules, every skill found in every layer, and a way to run each skill by name, as its file's Wiring section says. A skill whose frontmatter sets `user-invocable: false` is the agent's alone: Claude Code leaves it off its `/` menu, and sync gives it no opencode command.
+- A **Command** is a skill whose frontmatter sets `disable-model-invocation: true`: only the owner runs it, by name. Each agent keeps a Command from the model, as its file's Commands line says.
 - Remove managed symlinks that are no longer in the target; leave every other entry alone.
 
 ### Config
@@ -219,7 +219,7 @@ Each agent tackOS can wire has one file in `agents/`, named in a Loadout's `agen
 Every file has the same sections. Read each one when its branch comes up, for every agent it concerns:
 
 - **Prerequisites:** what sync step 1 and the check prove before wiring the agent.
-- **Wiring:** where its rules and skills go, any file sync writes whole for it, and how the owner runs a user-invoked skill.
+- **Wiring:** where its rules and skills go, any file sync writes whole for it, and how the owner runs a skill by name.
 - **Config:** its outputs, managed sets, records, and the part of each output that Drift reads.
 - **MCP servers:** the key that holds its servers, and its form of a local and a remote entry.
 - **Skills folder:** the folder Drift reads, and any entry the agent writes there itself.

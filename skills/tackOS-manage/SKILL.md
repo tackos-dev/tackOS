@@ -16,7 +16,7 @@ When `$ARGUMENTS` is empty, show that picture and ask what to change. Done when 
 
 ### 2. Propose
 
-Show the exact change: each file edited, created, moved or deleted, as a diff or a move, and each layer repo that gets a commit. For each skill the change creates, ask the owner who runs it, and set its flag as the Rules say. Check it against [Rules](#rules). Done when the owner says yes to that exact change. A changed answer means a new proposal.
+Show the exact change: each file edited, created, moved or deleted, as a diff or a move, and each layer repo that gets a commit. For each skill the change creates, ask the owner whether it is a Command, and set its flag as the Rules say. Check it against [Rules](#rules). Done when the owner says yes to that exact change. A changed answer means a new proposal.
 
 ### 3. Apply
 
@@ -35,7 +35,7 @@ The check enforces the shape of each Loadout chain (no cycle, no duplicate, tack
 - **The Active Loadout and every parent stay.** To delete one, switch away first, or repoint its children.
 - **Machine-wide files** (`author`, `applied/`) hold what belongs to the machine; a Loadout never names them.
 - **Layer content** moves with its history: a moved skill or rule is removed from one layer and added to the other in commits that say so.
-- **Who runs a skill** is its frontmatter: `disable-model-invocation: true` makes it a **Command**, which only the owner runs, by name; `user-invocable: true` lets the owner and the agent both run it; neither leaves it to the agent. Turning a skill into a Command, or back, is a change to that flag.
+- **Who runs a skill** is its frontmatter. The owner can run every skill by name, and the agent can load it too, unless `disable-model-invocation: true` makes it a **Command**, which only the owner runs. Turning a skill into a Command, or back, is a change to that flag.
 
 ## New repos
 

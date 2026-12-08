@@ -35,9 +35,11 @@ def test_the_plan_lists_links_to_add_repoint_and_remove_and_apply_makes_them(mac
         "link  add ~/.config/opencode/skills/beta -> ~/.tackOS/layers/tackOS/skills/beta",
         "link  repoint ~/.claude/rules/work.md -> ~/.tackOS/layers/work/AGENTS.md",
         "link  remove ~/.claude/skills/gone",
+        'config  ~/.config/opencode/opencode.json: add commands.beta.description "The beta skill."',
+        'config  ~/.config/opencode/opencode.json: add commands.beta.template "Load the beta skill with your skill tool and follow it. $ARGUMENTS"',
     ]
-    assert machine.run("--plan") == (0, [*plan, "Plan: 4 changes"])
-    assert machine.run("--apply") == (0, [*plan, "Applied: 4 changes"])
+    assert machine.run("--plan") == (0, [*plan, "Plan: 6 changes"])
+    assert machine.run("--apply") == (0, [*plan, "Applied: 6 changes"])
 
     assert target(machine.home / ".claude" / "skills" / "beta") == str(tackos / "skills" / "beta")
     assert target(machine.home / ".config" / "opencode" / "skills" / "beta") == str(tackos / "skills" / "beta")
@@ -50,10 +52,14 @@ def test_an_unmanaged_entry_at_a_loadout_name_stops_the_apply(machine: Machine) 
     machine.write(".tackOS/layers/tackOS/skills/beta/SKILL.md", skill("beta"))
     (machine.home / ".claude" / "skills" / "beta").mkdir()
     collision = "collision  ~/.claude/skills/beta is not a managed link · fix: move it aside, then plan again"
-    add = "link  add ~/.config/opencode/skills/beta -> ~/.tackOS/layers/tackOS/skills/beta"
+    add = [
+        "link  add ~/.config/opencode/skills/beta -> ~/.tackOS/layers/tackOS/skills/beta",
+        'config  ~/.config/opencode/opencode.json: add commands.beta.description "The beta skill."',
+        'config  ~/.config/opencode/opencode.json: add commands.beta.template "Load the beta skill with your skill tool and follow it. $ARGUMENTS"',
+    ]
 
-    assert machine.run("--plan") == (1, [add, collision, "Plan: 1 change, 1 collision"])
-    assert machine.run("--apply") == (1, [add, collision, "Applied: nothing, 1 collision"])
+    assert machine.run("--plan") == (1, [*add, collision, "Plan: 3 changes, 1 collision"])
+    assert machine.run("--apply") == (1, [*add, collision, "Applied: nothing, 1 collision"])
     assert not (machine.home / ".config" / "opencode" / "skills" / "beta").exists()
 
 
@@ -207,28 +213,27 @@ def test_an_agent_dropped_from_the_loadout_loses_its_managed_config(machine: Mac
     machine.write(".tackOS/loadouts/default/loadout.md", LOADOUT.replace("agents: [claude, opencode]", "agents: [claude]"))
     record = read(machine, ".tackOS/applied/opencode.json")
     machine.write_json(".tackOS/applied/opencode.json", {**record, "created": [
-        ["instructions"], ["commands"], ["commands", "recap"], ["mcp"], ["mcp", "servers"],
+        ["instructions"], ["commands"], ["commands", "alpha"], ["commands", "recap"], ["commands", "ext"], ["mcp"], ["mcp", "servers"],
         ["mcp", "servers", "playwright"], ["mcp", "servers", "playwright", "command"],
     ]})
 
     code, lines = machine.run("--apply")
-    assert (code, lines[-1]) == (0, "Applied: 10 changes")
+    assert (code, lines[-1]) == (0, "Applied: 14 changes")
     assert 'config  ~/.config/opencode/opencode.json: remove instructions[] "~/.tackOS/layers/tackOS/AGENTS.md"' in lines
     assert read(machine, ".config/opencode/opencode.json") == {"$schema": "https://opencode.ai/config.json"}
     assert not any((machine.home / ".config" / "opencode" / "skills").iterdir())
     assert machine.run("--plan") == (0, ["Plan: nothing to do"])
 
 
-def test_a_skill_that_asks_to_be_user_invocable_gets_an_opencode_command(machine: Machine) -> None:
-    machine.write(".tackOS/layers/tackOS/skills/check/SKILL.md", skill("check", "user-invocable: true\n"))
-    machine.write(".tackOS/layers/tackOS/skills/quiet/SKILL.md", skill("quiet"))
+def test_every_skill_gets_an_opencode_command_except_one_kept_off_the_slash_menu(machine: Machine) -> None:
+    machine.write(".tackOS/layers/tackOS/skills/check/SKILL.md", skill("check"))
+    machine.write(".tackOS/layers/tackOS/skills/quiet/SKILL.md", skill("quiet", "user-invocable: false\n"))
 
     assert machine.run("--apply")[0] == 0
 
-    assert read(machine, ".config/opencode/opencode.json")["commands"] == {
-        "recap": {"description": "The recap skill.", "template": "Load the recap skill with your skill tool and follow it. $ARGUMENTS"},
-        "check": {"description": "The check skill.", "template": "Load the check skill with your skill tool and follow it. $ARGUMENTS"},
-    }
+    commands = read(machine, ".config/opencode/opencode.json")["commands"]
+    assert set(commands) == {"alpha", "check", "ext", "recap"}
+    assert commands["check"] == {"description": "The check skill.", "template": "Load the check skill with your skill tool and follow it. $ARGUMENTS"}
 
 
 def test_each_layers_opencode_plugins_are_linked_and_leave_with_the_layer(machine: Machine) -> None:

@@ -10,7 +10,7 @@ None.
 
 - Rules: `~/.claude/rules/<layer>.md` → `~/.tackOS/layers/<layer>/AGENTS.md`, one per layer that has one.
 - Skills: `~/.claude/skills/<name>` → the skill's folder, for every skill found in every layer.
-- Slash: Claude Code offers every skill after `/`, so a user-invoked skill needs nothing more.
+- Slash: Claude Code offers every skill after `/`, except one that sets `user-invocable: false`. It needs nothing more.
 - Commands: Claude Code reads `disable-model-invocation` and keeps a Command from the model. It needs nothing more.
 
 ## Config

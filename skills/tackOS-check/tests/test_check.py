@@ -27,7 +27,11 @@ agents: [claude, opencode]
 
 SETTINGS_FRAGMENT = {"statusLine": {"type": "command", "command": "bash status.sh"}, "permissions": {"allow": ["Bash(ls:*)"]}}
 MCP_FRAGMENT = {"playwright": {"command": "npx", "args": ["@playwright/mcp@latest"]}}
-COMMAND_TEMPLATE = "Load the recap skill with your skill tool and follow it. $ARGUMENTS"
+def command_template(name: str) -> str:
+    return f"Load the {name} skill with your skill tool and follow it. $ARGUMENTS"
+
+
+COMMANDS = {name: {"description": f"The {name} skill.", "template": command_template(name)} for name in ("alpha", "recap", "ext")}
 
 
 @dataclass(frozen=True)
@@ -157,14 +161,13 @@ def sound_machine(root: Path) -> Machine:
     machine.write_json(".config/opencode/opencode.json", {
         "$schema": "https://opencode.ai/config.json",
         "instructions": ["~/.tackOS/layers/tackOS/AGENTS.md", "~/.tackOS/layers/work/AGENTS.md"],
-        "commands": {"recap": {"description": "The recap skill.", "template": COMMAND_TEMPLATE}},
+        "commands": COMMANDS,
         "mcp": {"servers": {"playwright": {"type": "local", "command": ["npx", "@playwright/mcp@latest"]}}},
     })
     machine.write_json(".tackOS/applied/opencode.json", {"leaves": [
         {"path": ["instructions", "[]"], "value": "~/.tackOS/layers/tackOS/AGENTS.md", "prior": {"absent": True}},
         {"path": ["instructions", "[]"], "value": "~/.tackOS/layers/work/AGENTS.md", "prior": {"absent": True}},
-        {"path": ["commands", "recap", "description"], "value": "The recap skill.", "prior": {"absent": True}},
-        {"path": ["commands", "recap", "template"], "value": COMMAND_TEMPLATE, "prior": {"absent": True}},
+        *({"path": ["commands", name, key], "value": value, "prior": {"absent": True}} for name, command in COMMANDS.items() for key, value in command.items()),
         {"path": ["mcp", "servers", "playwright", "type"], "value": "local", "prior": {"absent": True}},
         {"path": ["mcp", "servers", "playwright", "command", "[]"], "value": "npx", "prior": {"absent": True}},
         {"path": ["mcp", "servers", "playwright", "command", "[]"], "value": "@playwright/mcp@latest", "prior": {"absent": True}},
@@ -838,8 +841,9 @@ def test_gaps_that_sync_closes_are_one_stale_warning(machine: Machine) -> None:
     code, lines = machine.run()
     assert code == 0
     assert problems(lines) == [
-        ("warn  Wiring: stale, run /tackOS-sync (3 gaps: missing ~/.claude/skills/alpha; "
-        "missing ~/.claude/skills/fresh; missing ~/.config/opencode/skills/fresh)"),
+        ("warn  Wiring: stale, run /tackOS-sync (5 gaps: missing ~/.claude/skills/alpha; "
+        "missing ~/.claude/skills/fresh; missing ~/.config/opencode/skills/fresh; "
+        "~/.config/opencode/opencode.json: commands.fresh.description not applied; …)"),
         "Check: ok",
     ]
 

@@ -1,7 +1,6 @@
 ---
 name: tackOS-check
 description: Verify this machine's tackOS Loadout - sources, credentials, External Skillsets, Projects, wiring and harvest retention. Use after changing a layer or the Loadout, before pushing a layer, or when tackOS seems broken.
-user-invocable: true
 ---
 
 Prove this machine's **Loadout** is sound, and report every failure with its fix. Change nothing: the only write is `git fetch`. Vocabulary: `GLOSSARY.md` in the tackOS layer.

@@ -125,8 +125,9 @@ class Skill:
     meta: dict[str, Any] = field(default_factory=dict)
 
     @property
-    def user_invoked(self) -> bool:
-        return any(str(self.meta.get(key, "")).lower() == "true" for key in ("disable-model-invocation", "user-invocable"))
+    def on_slash_menu(self) -> bool:
+        """The owner can run every skill by name, unless it sets user-invocable: false, as in Claude Code."""
+        return str(self.meta.get("user-invocable", "")).lower() != "false"
 
     @property
     def owner_only(self) -> bool:
@@ -1298,7 +1299,7 @@ def opencode_configs(wiring: Wiring) -> list[ConfigTarget]:
             "description": skill.meta.get("description", ""),
             "template": f"{OPENCODE_COMMAND.format(skill.name)} $ARGUMENTS",
         }
-        for skill in wiring.skills if skill.user_invoked
+        for skill in wiring.skills if skill.on_slash_menu
     }
     generated = {
         "instructions": [f"{tilde(layer.path)}/AGENTS.md" for layer in ruled_layers(wiring.loadout)],

@@ -1,7 +1,6 @@
 ---
 name: tackOS-harvest
 description: Harvest past agent sessions into each Project's Activity Log as Day Entries. Use when the recap runs, or when asked to harvest.
-user-invocable: true
 ---
 
 **Harvest** turns the agents' own stored sessions into **Day Entries**: one per Project, author, machine and local day, up to the time it runs. It is the only writer of any Activity Log. Vocabulary: `GLOSSARY.md` in the tackOS layer.

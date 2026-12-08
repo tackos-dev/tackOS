@@ -475,20 +475,20 @@ def test_every_layers_rules_reach_the_agent_and_leave_with_the_file(wired: Machi
     assert agent.rules(wired) == {tackos / "AGENTS.md"}
 
 
-def test_a_user_invoked_skill_runs_with_a_slash(wired: Machine, agent: Driver) -> None:
-    wired.write(".tackOS/layers/tackOS/skills/check/SKILL.md", skill("check", "user-invocable: true\n"))
+def test_every_skill_runs_with_a_slash(wired: Machine, agent: Driver) -> None:
+    wired.write(".tackOS/layers/tackOS/skills/check/SKILL.md", skill("check"))
     wired.write(".tackOS/layers/tackOS/skills/go/SKILL.md", skill("go", "disable-model-invocation: true\n"))
 
     assert wired.run("--apply")[0] == 0
 
-    assert {"check", "go", "recap"} <= agent.slash(wired)
+    assert {"alpha", "check", "ext", "go", "recap"} <= agent.slash(wired)
 
 
 def test_an_owner_only_skill_runs_with_a_slash_but_the_agent_never_loads_it(wired: Machine, agent: Driver, request: pytest.FixtureRequest) -> None:
     if agent.name == "antigravity":
         request.applymarker(pytest.mark.xfail(strict=True, reason="Antigravity has no switch that keeps a skill from the model"))
     wired.write(".tackOS/layers/tackOS/skills/go/SKILL.md", skill("go", "disable-model-invocation: true\n"))
-    wired.write(".tackOS/layers/tackOS/skills/both/SKILL.md", skill("both", "user-invocable: true\n"))
+    wired.write(".tackOS/layers/tackOS/skills/both/SKILL.md", skill("both"))
 
     assert wired.run("--apply")[0] == 0
 
