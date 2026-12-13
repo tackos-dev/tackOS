@@ -1938,6 +1938,11 @@ def change_step(leaf: Leaf, value: Any) -> Step:
                 lambda doc: put(doc, path, value))
 
 
+def settle_step(leaf: Leaf, value: Any) -> Step:
+    path = tuple(leaf["path"])
+    return Step(f"own {show(path)} {json.dumps(value)}, the owner set it", f"{show(path)} changed in a fragment", lambda doc: doc)
+
+
 def new_step(path: tuple[str, ...], value: Any, before: dict[str, Any]) -> Step:
     gap = f"{show(path)} {short(value)} not applied" if element(path) else f"{show(path)} not applied"
     if "found" in before:
@@ -1985,12 +1990,24 @@ def merge_plan(document: Any, record: dict[str, Any], wanted: dict[str, Any]) ->
     def changed(leaf: Leaf) -> bool:
         return not element(tuple(leaf["path"])) and intact(leaf) and not same(fragment_value(leaf), leaf["value"])
 
+    def settled(leaf: Leaf) -> bool:
+        path = tuple(leaf["path"])
+        return managed(leaf) and not element(path) and not intact(leaf) and holds(document, path, fragment_value(leaf))
+
+    def recorded(leaf: Leaf) -> Leaf:
+        if changed(leaf):
+            return renewed(leaf, fragment_value(leaf))
+        if settled(leaf):
+            return {**leaf, "value": fragment_value(leaf)}
+        return leaf
+
     kept = [leaf for leaf in entries if managed(leaf)]
     new = [(path, value, prior_in(document, path, value)) for path, value in target
            if not any(same_leaf(path, value, tuple(leaf["path"]), leaf["value"]) for leaf in entries)]
     steps = [
         *(release_step(leaf) for leaf in entries if not managed(leaf) and intact(leaf)),
         *(change_step(leaf, fragment_value(leaf)) for leaf in kept if changed(leaf)),
+        *(settle_step(leaf, fragment_value(leaf)) for leaf in kept if settled(leaf)),
         *(new_step(*leaf) for leaf in new),
     ]
     made = [prefix for path, _, before in new if "found" not in before
@@ -1998,10 +2015,10 @@ def merge_plan(document: Any, record: dict[str, Any], wanted: dict[str, Any]) ->
     created = list(dict.fromkeys([*(tuple([entry] if isinstance(entry, str) else entry) for entry in record.get("created", [])), *made]))
     updated = tidy(reduce(lambda doc, step: step.edit(doc), steps, document), created)
     written = {**record, "created": [list(container) for container in created if lookup(updated, container) is not MISSING], "leaves": [
-        *(renewed(leaf, fragment_value(leaf)) if changed(leaf) else leaf for leaf in kept),
+        *(recorded(leaf) for leaf in kept),
         *({"path": list(path), "value": value, "prior": before} for path, value, before in new),
     ]}
-    return Merge(steps, [leaf for leaf in entries if not intact(leaf)], updated, written)
+    return Merge(steps, [leaf for leaf in entries if not intact(leaf) and not settled(leaf)], updated, written)
 
 
 def config_plan(target: ConfigTarget) -> tuple[list[Change], list[Callable[[], None]]]:

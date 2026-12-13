@@ -52,7 +52,7 @@ A gap that a sync run would close (a missing or stale managed link, a written fi
 - No managed symlink (one pointing into `~/.tackOS/`) remains that the target state does not name.
 - No unmanaged entry in a wired agent's skills folder shares a name with a Loadout skill.
 - Each wired agent's Prerequisites hold (as sync step 1 checks them).
-- Every config output parses and holds each leaf of its current managed set, and `~/.tackOS/applied/` records that set. A leaf the owner has changed is a conflict: its fix is to edit the fragment or the output. A fragment kind that no layer has is not applied, so it is not checked.
+- Every config output parses and holds each leaf of its current managed set, and `~/.tackOS/applied/` records that set. A leaf the owner has changed to a value its fragment does not hold is a conflict: its fix is to edit the fragment or the output. A fragment kind that no layer has is not applied, so it is not checked.
 
 ### Drift
 

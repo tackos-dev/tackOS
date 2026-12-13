@@ -193,7 +193,7 @@ Work in **leaves**: a scalar at an object path, or one element of an array (an o
 Compute every change in memory, then write the output and its record once:
 
 1. **Dropped:** for each recorded leaf no longer in the managed set: if the output still holds the applied value, restore the prior (delete if `absent`, put back the replaced value, leave it if `found`). Otherwise it is a conflict.
-2. **Kept:** for each recorded leaf still in the managed set: if the output still holds the applied value, set the new value in place (a `found` leaf whose value changes becomes `replaced`, with the old value as prior). Otherwise it is a conflict: the owner's value stays, and the leaf stays in the record.
+2. **Kept:** for each recorded leaf still in the managed set: if the output still holds the applied value, set the new value in place (a `found` leaf whose value changes becomes `replaced`, with the old value as prior). If it holds the new value instead, record that value and change nothing. Otherwise it is a conflict: the owner's value stays, and the leaf stays in the record.
 3. **New:** for each managed leaf not yet recorded: if the output already holds the same value, record it as `found` and change nothing. If the path holds a different value, replace it and record that value as the prior. If absent, add it (append, for an array) and record `absent`.
 4. **Tidy:** remove an object or array that step 1 emptied, if the record lists it as `created`. Dropped leaves, including dropped conflicts, leave the record.
 

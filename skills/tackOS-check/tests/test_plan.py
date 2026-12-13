@@ -159,6 +159,24 @@ def test_a_changed_fragment_value_is_set_in_place(machine: Machine) -> None:
     assert machine.run("--plan") == (0, ["Plan: nothing to do"])
 
 
+def test_an_owner_value_the_fragment_now_holds_is_owned_again(machine: Machine) -> None:
+    settings_fragment(machine, {**SETTINGS_FRAGMENT, "statusLine": {"type": "command", "command": "bash mine.sh"}})
+    machine.write_json(".claude/settings.json", {"theme": "dark", **SETTINGS_FRAGMENT, "statusLine": {"type": "command", "command": "bash mine.sh"}})
+    machine.write_json(".tackOS/applied/claude-settings.json", {"leaves": [
+        {"path": ["statusLine", "type"], "value": "command", "prior": {"found": True}},
+        {"path": ["statusLine", "command"], "value": "bash status.sh", "prior": {"found": True}},
+        {"path": ["permissions", "allow", "[]"], "value": "Bash(ls:*)", "prior": {"absent": True}},
+    ], "created": []})
+    own = 'config  ~/.claude/settings.json: own statusLine.command "bash mine.sh", the owner set it'
+
+    assert machine.run("--plan") == (0, [own, "Plan: 1 change"])
+    assert machine.run("--apply") == (0, [own, "Applied: 1 change"])
+
+    assert read(machine, ".claude/settings.json")["statusLine"] == {"type": "command", "command": "bash mine.sh"}
+    assert {"path": ["statusLine", "command"], "value": "bash mine.sh", "prior": {"found": True}} in read(machine, ".tackOS/applied/claude-settings.json")["leaves"]
+    assert machine.run("--plan") == (0, ["Plan: nothing to do"])
+
+
 def test_containers_sync_made_go_when_their_last_leaf_goes(machine: Machine) -> None:
     before = read(machine, ".claude/settings.json")
     settings_fragment(machine, {**SETTINGS_FRAGMENT, "hooks": {"Stop": [NUDGE]}})
