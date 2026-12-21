@@ -1,5 +1,5 @@
 # Releases tackOS on every push to main that passes build.yml: tags the pushed commit v1.0.<commits on main>
-# and publishes a GitHub Release with notes since the previous tag. The release writes nothing back to main,
+# and publishes a GitHub Release whose notes list each commit message since the previous tag. The release writes nothing back to main,
 # so each tag sits on the commit that was pushed and the number counts the owner's commits.
 # Rerun it by hand for main's latest commit: gh workflow run release.yml
 name: Release
@@ -50,5 +50,7 @@ jobs:
           git config user.email "release@users.noreply.github.com"
           git tag -a "$VERSION" -m "Release $VERSION" "$GITHUB_SHA"
           git push origin "refs/tags/$VERSION"
-          gh release create "$VERSION" --verify-tag --title "$VERSION" --generate-notes
+          previous=$(git describe --tags --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+          notes=$(git log --format='- %s' "${previous:+$previous..}$GITHUB_SHA")
+          gh release create "$VERSION" --verify-tag --title "$VERSION" --notes "$notes" --generate-notes
           echo "Released $VERSION" >> "$GITHUB_STEP_SUMMARY"
