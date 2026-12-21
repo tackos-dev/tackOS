@@ -1399,7 +1399,8 @@ def edited_path(given: dict[str, Any]) -> str | None:
     return next((str(given[key]) for key in ("filePath", "path") if key in given), None)
 
 
-def opencode_message(kind: str, data: str) -> Message | None:
+def opencode_message(kind: str, data: str, stored_parts: list[str]) -> Message | None:
+    """An agent message's parts are in its own content in older opencode, and in session_part rows in newer."""
     value = json.loads(data)
     created = (value.get("time") or {}).get("created")
     if not isinstance(created, (int, float)):
@@ -1407,7 +1408,8 @@ def opencode_message(kind: str, data: str) -> Message | None:
     at = datetime.fromtimestamp(created / 1000, UTC).astimezone()
     if kind == "user":
         return owner_message(at, str(value.get("text", "")), OPENCODE_RUN)
-    parts = [part for part in (value.get("content") if kind == "assistant" else None) or [] if isinstance(part, dict)]
+    content = [*(value.get("content") or []), *map(json.loads, stored_parts)] if kind == "assistant" else []
+    parts = [part for part in content if isinstance(part, dict)]
     tools = [(str(part.get("name", "")), part.get("state") or {}) for part in parts if part.get("type") == "tool"]
     text = "\n".join(part.get("text", "") for part in parts if part.get("type") == "text")
     edits = tuple(path for name, state in tools if name in OPENCODE_EDITS for path in [edited_path(state.get("input") or {})] if path)
@@ -1428,7 +1430,11 @@ def opencode_sessions(window: Window) -> list[Session]:
             return []
         heads = db.execute("select id, directory from session_v2 where parent_id is null and time_updated between ? and ?",
                            (window.since.timestamp() * 1000, window.until.timestamp() * 1000)).fetchall()
-        rows = {id: db.execute("select type, data from session_message where session_id = ? order by seq", (id,)).fetchall() for id, _ in heads}
+        has_parts = db.execute("select 1 from sqlite_master where name = 'session_part'").fetchone() is not None
+        parts_of = lambda message: [data for (data,) in db.execute(
+            "select data from session_part where message_id = ? order by ordinal", (message,))] if has_parts else []
+        rows = {id: [(kind, data, parts_of(message)) for message, kind, data in db.execute(
+            "select id, type, data from session_message where session_id = ? order by seq", (id,)).fetchall()] for id, _ in heads}
     return [Session("opencode", id, directory, tuple(m for m in (opencode_message(*row) for row in rows[id]) if m)) for id, directory in heads]
 
 

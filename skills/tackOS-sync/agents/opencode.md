@@ -31,7 +31,7 @@ The shell profile (`~/.zshrc`, `~/.bashrc` or `~/.profile`) exports `OPENCODE_DI
 ## Sessions
 
 - Store: `sqlite3 -readonly ~/.local/share/opencode/opencode.db`. Read with `-readonly` only; never copy the db.
-- Table `session_v2` (`id`, `directory`, `parent_id`, `time_created`, `time_updated` in epoch ms): rows with `time_updated` after the earliest window start. Messages are in `session_message` (`session_id`, `type`, `seq`, JSON `data`), ordered by `seq`. Take each message's time from its `data` (its created time); if a message has none, the session counts for every day between `time_created` and `time_updated`.
+- Table `session_v2` (`id`, `directory`, `parent_id`, `time_created`, `time_updated` in epoch ms): rows with `time_updated` after the earliest window start. Messages are in `session_message` (`id`, `session_id`, `type`, `seq`, JSON `data`), ordered by `seq`. An agent message's text and tool calls are in `session_part` (`message_id`, `ordinal`, JSON `data`), ordered by `ordinal`; older opencode keeps them in the message's `data.content` instead, so read both. Take each message's time from its `data` (its created time); if a message has none, the session counts for every day between `time_created` and `time_updated`.
 - Skill runs: the owner's message holds the command's template, `Load the <name> skill with your skill tool and follow it.`, then the arguments.
 - Launch dir: the session's `directory`.
 - Not top-level: child sessions (`parent_id` set).

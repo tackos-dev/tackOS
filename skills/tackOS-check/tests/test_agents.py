@@ -196,16 +196,9 @@ class Opencode(Driver):
         return 'drift  ~/.config/opencode/opencode.json: theme "tokyonight"'
 
     def leave_conversation(self, machine: Machine, session: str, launch: Path, start: datetime, turns: list[Turn], parent: str | None = None) -> None:
-        path = machine.home / ".local" / "share" / "opencode" / "opencode.db"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        millis = lambda minute: int((start + timedelta(minutes=minute)).timestamp() * 1000)
-        data = lambda minute, owner, text: ({"text": text} if owner else {"content": [{"type": "text", "text": text}]}) | {"time": {"created": millis(minute)}}
-        with sqlite3.connect(path) as db:
-            db.execute("create table if not exists session_message (session_id text, type text, seq integer, data text)")
-            db.execute("create table if not exists session_v2 (id text, directory text, parent_id text, time_created integer, time_updated integer)")
-            db.execute("insert into session_v2 values (?, ?, ?, ?, ?)", (session, str(launch), parent, millis(turns[0][0]), millis(turns[-1][0])))
-            db.executemany("insert into session_message values (?, ?, ?, ?)", [
-                (session, "user" if owner else "assistant", seq, json.dumps(data(minute, owner, text))) for seq, (minute, owner, text) in enumerate(turns)])
+        self.leave_messages(machine, session, launch, start, [
+            (minute, "user", {"text": text}) if owner else (minute, "assistant", {"content": [{"type": "text", "text": text}]})
+            for minute, owner, text in turns], parent)
 
     def ran(self, skill: str, args: str) -> str:
         return f"Load the {skill} skill with your skill tool and follow it. {args}"
@@ -232,16 +225,25 @@ class Opencode(Driver):
             (63, "assistant", said("Starting.")),
         ])
 
-    def leave_messages(self, machine: Machine, session: str, launch: Path, start: datetime, messages: list[tuple[int, str, dict[str, Any]]]) -> None:
+    def leave_messages(self, machine: Machine, session: str, launch: Path, start: datetime, messages: list[tuple[int, str, dict[str, Any]]],
+                       parent: str | None = None, inline: bool = False) -> None:
+        """As opencode stores them: an agent message's content in session_part rows, or, with inline, in the message itself as older versions did."""
         path = machine.home / ".local" / "share" / "opencode" / "opencode.db"
         path.parent.mkdir(parents=True, exist_ok=True)
         millis = lambda minute: int((start + timedelta(minutes=minute)).timestamp() * 1000)
+        message_id = lambda seq: f"{session}-{seq}"
+        parted = lambda data: data if inline else data | {"content": []}
         with sqlite3.connect(path) as db:
-            db.execute("create table if not exists session_message (session_id text, type text, seq integer, data text)")
+            db.execute("create table if not exists session_message (id text, session_id text, type text, seq integer, data text)")
+            db.execute("create table if not exists session_part (message_id text, session_id text, ordinal integer, type text, data text)")
             db.execute("create table if not exists session_v2 (id text, directory text, parent_id text, time_created integer, time_updated integer)")
-            db.execute("insert into session_v2 values (?, ?, ?, ?, ?)", (session, str(launch), None, millis(messages[0][0]), millis(messages[-1][0])))
-            db.executemany("insert into session_message values (?, ?, ?, ?)", [
-                (session, kind, seq, json.dumps(data | {"time": {"created": millis(minute)}})) for seq, (minute, kind, data) in enumerate(messages)])
+            db.execute("insert into session_v2 values (?, ?, ?, ?, ?)", (session, str(launch), parent, millis(messages[0][0]), millis(messages[-1][0])))
+            db.executemany("insert into session_message values (?, ?, ?, ?, ?)", [
+                (message_id(seq), session, kind, seq, json.dumps(parted(data) | {"time": {"created": millis(minute)}}))
+                for seq, (minute, kind, data) in enumerate(messages)])
+            db.executemany("insert into session_part values (?, ?, ?, ?, ?)", [
+                (message_id(seq), session, ordinal, part["type"], json.dumps(part))
+                for seq, (_, _, data) in enumerate(messages) if not inline for ordinal, part in enumerate(data.get("content", []))])
 
 
 
@@ -805,3 +807,17 @@ def test_extract_reads_each_agents_edits_commits_and_pushes(machine: Machine, ag
         "12:03 push failed",
         "Extract: demo, 1 day, 1 stretch",
     ])
+
+
+def test_extract_reads_the_agents_side_that_older_opencode_kept_in_the_message(machine: Machine) -> None:
+    launch = machine.home / "work" / "demo" / "api"
+    launch.mkdir(parents=True)
+    Opencode().leave_messages(machine, "s1", launch, START, [
+        (0, "user", {"text": "Fix the demo."}),
+        (1, "assistant", {"content": [{"type": "text", "text": "Fixed."}]}),
+    ], inline=True)
+
+    assert machine.run("--extract", "demo", "2026-09-30T00:00:00Z", env={"TZ": "UTC"})[1][2:-1] == [
+        "12:00 owner: Fix the demo.",
+        "12:01 agent: Fixed.",
+    ]
